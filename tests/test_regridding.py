@@ -199,3 +199,19 @@ def test_mask_dataset_no_dilation():
     assert ds["temp"].values[0, 1] == 20.0
     assert ds["temp"].values[0, 2] == 30.0
     assert ds["temp"].values[0, 4] == 50.0
+
+
+def test_fill_missing_data_horizontal_before_vertical():
+    """With dim="all", every variable is filled along the segment (same depth) before
+    the vertical, independent of the order of dimensions in the dataset."""
+    dims_t = ("time", "nz_segment_001_temp", "ny_segment_001", "nx_segment_001")
+    dims_s = ("time", "nz_segment_001_salt", "ny_segment_001", "nx_segment_001")
+    # point 1 is missing at the second level; level above: 1.0, neighbour at same level: 2.0
+    field = np.array([[[[1.0, 1.0, 1.0]], [[2.0, np.nan, 2.0]]]])
+    for ds in [
+        xr.Dataset({"temp": (dims_t, field), "salt": (dims_s, field)}),
+        xr.Dataset({"salt": (dims_s, field), "temp": (dims_t, field)}),
+    ]:
+        filled = rgd.fill_missing_data(ds, "all")
+        assert filled["temp"].values[0, 1, 0, 1] == 2.0
+        assert filled["salt"].values[0, 1, 0, 1] == 2.0

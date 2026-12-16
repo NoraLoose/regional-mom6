@@ -23,6 +23,7 @@ Steps:
 
 import xesmf as xe
 import xarray as xr
+from collections.abc import Hashable, Iterable
 from pathlib import Path
 import dask.array as da
 import numpy as np
@@ -171,9 +172,28 @@ def create_regridder(
     return regridder
 
 
+def _fill_order(dims: Iterable[Hashable]) -> list[Hashable]:
+    """Return ``dims`` ordered horizontal first, then vertical (``nz*``, ``zl``, ``zi``),
+    then ``time``; otherwise in their given order."""
+
+    def kind(d: Hashable) -> int:
+        d = str(d)
+        if d == "time":
+            return 2
+        if d.startswith("nz") or d in ("zl", "zi"):
+            return 1
+        return 0
+
+    return sorted(dims, key=kind)
+
+
 def fill_missing_data(ds: xr.Dataset, dim: str = "all"):
     """
     Fill data either across a single dimension or across all dimensions
+
+    With ``dim="all"``, missing values are filled from the nearest valid value along
+    the horizontal dimensions first (same depth), then along the vertical, then in
+    time, whatever order the dataset lists its dimensions in.
 
     Used for boundaries
     Arguments:
@@ -186,7 +206,7 @@ def fill_missing_data(ds: xr.Dataset, dim: str = "all"):
     """
     if dim == "all":
         regridding_logger.debug("Filling in missing data along all dimensions")
-        for d in ds.dims:
+        for d in _fill_order(ds.dims):
             ds = ds.ffill(dim=d, limit=None).bfill(dim=d, limit=None)
     else:
         regridding_logger.debug(f"Filling in missing data along {dim}")
